@@ -17,21 +17,6 @@ This document serves as the **definitive blueprint** for any developer or AI age
 
 ---
 
-## Live URL Links
-->Frontend Web App: http://3.111.34.142:3000
-->Backend API & Swagger Docs: http://3.111.34.142:8000/docs
-->Backend Health Check: http://3.111.34.142:8000/health
-
-##Login Credentials
-->Email: aditya@gmail.com
-->Password: Aditya510
-
-## For Local Host
-->Email: demo@example.com
-->Password: password123
-
----
-
 ## 1. Executive Overview & Purpose
 
 ### The Problem
