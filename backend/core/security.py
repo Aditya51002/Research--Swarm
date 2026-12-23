@@ -9,10 +9,18 @@ from uuid import UUID
 
 from fastapi import HTTPException, Request, WebSocket, status
 
-from config import settings
+from config import demo_mode_enabled, settings
 from core.auth import decode_access_token
 
 SESSION_META_KEY = "session:{session_id}:meta"
+
+
+def require_llm_provider(request: Request) -> None:
+    """Refuse to start a run when no LLM key is set, unless demo mode is on."""
+
+    router = request.app.state.llm_router
+    if not demo_mode_enabled() and not (router.is_configured("groq") or router.is_configured("gemini")):
+        raise HTTPException(status_code=503, detail="No LLM provider is configured")
 
 
 @dataclass(frozen=True)

@@ -24,7 +24,31 @@ Tests: `backend/tests/test_step1_urgent.py` (run `cd backend && pytest`; 59 pass
 | 37 | fixed | test_frontend_dockerfile_demo_mode_defaults_to_false |
 
 Open notes from step 1:
-- Demo mode still switches on by itself when no LLM key is set (`base_agent._demo_mode_enabled`), which returns canned text. Not in the 41 problems; goes away with the new engine in step 4.
+- (Demo auto-on without a key is now problem 42, fixed in step 1b.)
 - Recordings saved before this change sit under old unscoped Redis keys and are no longer listed. They were not deleted.
 - README still mentions the removed EC2 files (problem 41, step 8).
 - Problems 12-23, 25-35, 38-41 are not started.
+
+## Step 1b: honest output (branch `step1b-honest-output`)
+
+Tests: `backend/tests/test_step1b_honest.py` (run `cd backend && pytest`; 69 pass).
+
+| # | Status | Proof |
+|---|--------|-------|
+| 42 | fixed | test_no_llm_key_does_not_turn_demo_on, test_demo_only_when_explicit, test_demo_report_is_labelled, test_demo_research_is_labelled, test_create_session_503_without_key, test_demo_seed_503_without_key, test_create_session_allowed_in_demo_mode_without_key |
+| 43 | fixed | test_ddg_results_are_not_degraded, test_researcher_keeps_ddg_sources_and_confidence, test_researcher_degraded_means_no_results |
+
+Not checked: a real run through the API (no Redis or Docker on this machine).
+
+## Later problems (added to the plan)
+
+| # | Status | Planned in |
+|---|--------|-----------|
+| 44 Cancel button (DELETE /api/sessions/{id}) | open | step 6 |
+| 45 History page (GET /api/sessions) | open | step 6 |
+| 46 Password reset, account deletion | open, email service not chosen yet (ask first) | step 9 |
+| 47 Frontend tests (login, run, failed/partial, cancel, history) | open | step 6 |
+| 48 Readable validation errors | open | step 5 |
+
+Order: 1b, 2, 3, 4, 5 (+48), 6 (+44, 45, 47), 7, 8, 9 (46). Full plan: `docs/REBUILD_PLAN.md`.
+Docker has not been run on any machine yet; mark it verified only after the owner confirms.

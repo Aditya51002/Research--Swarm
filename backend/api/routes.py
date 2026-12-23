@@ -23,6 +23,7 @@ from core.security import (
     ensure_session_access,
     normalize_session_id,
     require_auth,
+    require_llm_provider,
 )
 from core.task_dag import TaskDAG
 from core.types import AgentType, TaskStatus
@@ -129,6 +130,7 @@ async def create_session(
 ) -> SessionCreateResponse:
     """Create a new research session."""
 
+    require_llm_provider(request)
     await enforce_session_rate_limit(request, auth)
     orchestrator = _get_orchestrator(request)
     session_id = str(uuid4())

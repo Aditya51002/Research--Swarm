@@ -1,3 +1,4 @@
+import os
 from urllib.parse import urlparse
 
 from pydantic import Field, SecretStr, field_validator
@@ -72,6 +73,12 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
+
+
+def demo_mode_enabled() -> bool:
+    """Demo (canned output) runs only when RESEARCHSWARM_DEMO_MODE is set to true."""
+
+    return os.environ.get("RESEARCHSWARM_DEMO_MODE", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 settings = Settings()

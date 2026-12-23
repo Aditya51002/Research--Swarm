@@ -46,9 +46,8 @@ def _domain_key(url: str) -> str:
 class TavilySearchClient:
     """Async wrapper for Tavily with DuckDuckGo fallback.
 
-    search_many() never raises — on total failure it returns an empty list
-    with each item's ``degraded`` field set to True. Callers must check for
-    this flag and handle degraded-mode results appropriately.
+    search_many() never raises: on total failure it returns an empty list,
+    which callers treat as degraded mode. DuckDuckGo results are real evidence.
     """
 
     def __init__(self, api_key: str = "") -> None:
@@ -114,7 +113,7 @@ class TavilySearchClient:
                 "url": str(r.get("href", r.get("url", ""))),
                 "content": str(r.get("body", r.get("content", "")))[:_CONTENT_TRUNCATE_CHARS],
                 "score": 0.3,  # DDG has no relevance score; use a conservative default
-                "degraded": True,
+                "degraded": False,
             })
         return normalized
 
@@ -148,7 +147,7 @@ class TavilySearchClient:
         """Run multiple queries concurrently, deduplicating results by URL and domain.
 
         Never raises. If all providers fail, returns an empty list.
-        Results from DuckDuckGo fallback carry ``"degraded": True``.
+        DuckDuckGo fallback results are real evidence (``"degraded": False``).
         Domain-level dedup keeps only the highest-score result per eTLD+1.
         Content is truncated to 400 characters to reduce prompt token usage.
         """

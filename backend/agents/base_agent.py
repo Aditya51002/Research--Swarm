@@ -13,7 +13,7 @@ from typing import Optional
 
 from core.llm_router import LLMRouter
 
-from config import settings
+from config import demo_mode_enabled, settings
 from core.message_bus import MessageBus
 from core.schemas import AgentMessage, TaskMessage, AgentResult
 from core.retry import LLM_RETRY, REDIS_RETRY, retry_with_backoff
@@ -130,12 +130,9 @@ class BaseAgent(ABC):
             self._session_id = session_id
 
     def _demo_mode_enabled(self) -> bool:
-        """Return True when deterministic local demo output should be used."""
+        """Return True only when RESEARCHSWARM_DEMO_MODE=true is set."""
 
-        explicit = os.environ.get("RESEARCHSWARM_DEMO_MODE", "").lower()
-        if explicit in {"1", "true", "yes", "on"}:
-            return True
-        return not (bool(os.environ.get("GROQ_API_KEY", "").strip()) or bool(os.environ.get("GEMINI_API_KEY", "").strip()))
+        return demo_mode_enabled()
 
     async def _publish(self, channel: str, message: AgentMessage) -> None:
         """Publish a message with Redis retry handling."""
