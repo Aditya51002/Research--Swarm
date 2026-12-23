@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import textwrap
 import zipfile
 from datetime import datetime, timezone
@@ -28,6 +29,7 @@ from core.types import AgentType, TaskStatus
 from core.schemas import ResearchQuery
 
 router = APIRouter(dependencies=[Depends(require_auth)])
+logger = logging.getLogger("researchswarm.routes")
 
 
 MAX_VOICE_SIZE = 24 * 1024 * 1024
@@ -382,9 +384,7 @@ async def transcribe_voice(
 
     router_instance = getattr(request.app.state, "llm_router", None)
     if not router_instance or not router_instance.is_configured("groq"):
-        return VoiceTranscribeResponse(
-            text="What are the key policy and economic drivers of renewable energy transition in Vietnam?",
-        )
+        raise HTTPException(status_code=503, detail="Voice transcription is not configured")
 
     try:
         text = await router_instance.transcribe_audio(
@@ -393,8 +393,9 @@ async def transcribe_voice(
             timeout=60.0,
         )
         return VoiceTranscribeResponse(text=text)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Voice transcription error: {exc}")
+    except Exception:
+        logger.exception("Voice transcription failed")
+        raise HTTPException(status_code=502, detail="Voice transcription failed")
 
 
 @router.post("/api/image", response_model=ImageAnalysisResponse)
@@ -405,6 +406,9 @@ async def analyze_image(
     auth: AuthContext = Depends(require_auth),
 ) -> ImageAnalysisResponse:
     """Analyze an uploaded image via Gemini Vision with SHA-256 caching."""
+
+    if session_id:
+        await ensure_session_access(request, normalize_session_id(session_id), auth)
 
     image_bytes = await file.read()
     if len(image_bytes) > MAX_IMAGE_SIZE:
@@ -432,24 +436,7 @@ async def analyze_image(
 
     router_instance = getattr(request.app.state, "llm_router", None)
     if not router_instance or not router_instance.is_configured("gemini"):
-        fallback_data = {
-            "findings": [
-                {
-                    "fact": "Document visual scan: Renewable Energy Transition Matrix 2024",
-                    "confidence": 0.85,
-                    "source": f"user-upload:{image_hash[:12]}",
-                }
-            ],
-            "content_type": "ocr",
-        }
-        if cache:
-            await cache.set_image(image_hash, fallback_data)
-        return ImageAnalysisResponse(
-            image_hash=image_hash,
-            findings=fallback_data["findings"],
-            content_type=fallback_data["content_type"],
-            cached=False,
-        )
+        raise HTTPException(status_code=503, detail="Image analysis is not configured")
 
     try:
         result = await router_instance.vision_complete(
@@ -473,8 +460,9 @@ async def analyze_image(
             content_type=result.get("content_type", "unknown"),
             cached=False,
         )
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Image vision analysis error: {exc}")
+    except Exception:
+        logger.exception("Image analysis failed")
+        raise HTTPException(status_code=502, detail="Image analysis failed")
 
 
 

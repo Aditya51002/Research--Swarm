@@ -128,14 +128,12 @@ class CriticAgent(BaseAgent):
                     return json.loads(match.group(0))
                 except Exception as exc:
                     self._logger.debug("Secondary JSON extraction failed for %s: %s", self.__class__.__name__, exc)
+            self._logger.warning("Critic returned unparseable output; marking report not audited")
             return {
-                "approved": True,
-                "critique_notes": [
-                    "Analysis exhibits strong empirical consistency across research findings.",
-                    "Primary data points corroborated with live search evidence.",
-                ],
+                "approved": False,
+                "critique_notes": ["Not audited: the critic returned unreadable output."],
                 "retry_questions": [],
-                "final_confidence": 0.88,
+                "final_confidence": 0.0,
             }
 
     async def _emit_retry_requests(self, message: TaskMessage, critique: Dict[str, Any]) -> None:
