@@ -226,6 +226,7 @@ class WriterAgent(BaseAgent):
         note_lines = "\n".join(f"- {item}" for item in notes if isinstance(item, str))
 
         return (
+            "> **DEMO REPORT: canned sample text, not real research. Do not cite it.**\n\n"
             "# ResearchSwarm Decision Brief\n\n"
             "## Executive Summary\n"
             "ResearchSwarm is most compelling as a verifiable research copilot for "

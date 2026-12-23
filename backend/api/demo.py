@@ -19,6 +19,7 @@ from core.security import (
     ensure_session_access,
     normalize_session_id,
     require_auth,
+    require_llm_provider,
 )
 
 router = APIRouter(dependencies=[Depends(require_auth)])
@@ -144,6 +145,7 @@ async def seed_demo(
 ) -> Dict[str, Any]:
     """Run a demo session and store it as a recording."""
 
+    require_llm_provider(request)
     orchestrator = request.app.state.orchestrator
     query = ResearchQuery(
         user_query="Market opportunity for solar energy in Southeast Asia",

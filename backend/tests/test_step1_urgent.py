@@ -100,7 +100,7 @@ async def test_ddg_results_are_normalised(monkeypatch):
 
     monkeypatch.setattr(search_client, "DDGS", FakeDDGS)
     out = await search_client.TavilySearchClient("")._search_ddg("q")
-    assert out[0]["url"] == "https://example.org/a" and out[0]["degraded"] is True
+    assert out[0]["url"] == "https://example.org/a" and out[0]["degraded"] is False
 
 
 @pytest.mark.parametrize(

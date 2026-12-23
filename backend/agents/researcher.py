@@ -210,10 +210,8 @@ class ResearcherAgent(BaseAgent):
             raise RetryableError("Search timed out") from exc
 
         result_count = len(search_results)
-        # Detect degraded results — all items have degraded=True (DDG fallback or empty)
-        all_degraded = result_count == 0 or all(
-            item.get("degraded", False) for item in search_results
-        )
+        # Degraded means the search returned nothing at all.
+        all_degraded = result_count == 0
 
         payload = {
             "sub_question": sub_question,
@@ -243,7 +241,7 @@ class ResearcherAgent(BaseAgent):
         if not text:
             raise RuntimeError("LLM returned no text")
 
-        sources = [str(r["url"]) for r in search_results if "url" in r and not r.get("degraded")]
+        sources = [str(r["url"]) for r in search_results if "url" in r]
         if not sources:
             sources = self._extract_urls(text)
 
@@ -307,12 +305,12 @@ class ResearcherAgent(BaseAgent):
         parsed = {
             "findings": [
                 {
-                    "fact": f"The {focus} dimension should be evaluated with explicit evidence, uncertainty, and human review checkpoints.",
+                    "fact": f"[DEMO] The {focus} dimension should be evaluated with explicit evidence, uncertainty, and human review checkpoints.",
                     "source": source,
                     "confidence": 0.78,
                 },
                 {
-                    "fact": f"Relevant evaluation signals include {keyword_text}; together they map to product fit, feasibility, and risk.",
+                    "fact": f"[DEMO] Relevant evaluation signals include {keyword_text}; together they map to product fit, feasibility, and risk.",
                     "source": "https://learn.microsoft.com/azure/architecture/guide/",
                     "confidence": 0.72,
                 },
