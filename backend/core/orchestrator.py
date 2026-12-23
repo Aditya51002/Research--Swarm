@@ -6,7 +6,6 @@ import asyncio
 import json
 import logging
 import random
-import signal
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 from uuid import UUID, uuid4
@@ -71,14 +70,10 @@ class Orchestrator:
         self.budget_tracker = budget_tracker
         self._sessions: Dict[str, SessionState] = {}
         self._agent_tasks: List[asyncio.Task] = []
-        self._shutdown_event = asyncio.Event()
-        self._signal_handlers_registered = False
-        self._shutdown_task: Optional[asyncio.Task] = None
 
     async def start_session(self, query: ResearchQuery) -> str:
         """Start a new research session and return its session id."""
 
-        self._ensure_signal_handlers()
         await self._ensure_agents_running()
 
         session_id = str(query.session_id or uuid4())
@@ -120,7 +115,7 @@ class Orchestrator:
         return dag.get_status_summary()
 
     async def cancel_session(self, session_id: str) -> None:
-        """Cancel all tasks and listeners for a session."""
+        """Mark every task of a session cancelled and stop its listeners."""
 
         state = self._sessions.get(session_id)
         if not state:
@@ -129,21 +124,26 @@ class Orchestrator:
         for task_id in list(state.dag._nodes.keys()):
             state.dag.set_status(task_id, TaskStatus.CANCELLED)
 
+        await self._persist_dag(session_id)
+        await self._broadcast_status(session_id)
+        self._stop_session(session_id)
+
+    def _stop_session(self, session_id: str) -> None:
+        """Stop in-process listeners and timers without touching saved state."""
+
+        state = self._sessions.pop(session_id, None)
+        if not state:
+            return
         for task in state.listeners:
             task.cancel()
         for timeout in state.timeouts.values():
             timeout.cancel()
 
-        await self._persist_dag(session_id)
-        await self._broadcast_status(session_id)
-        self._sessions.pop(session_id, None)
-
     async def shutdown(self) -> None:
-        """Shutdown all orchestrator-managed tasks cleanly."""
+        """Stop in-process work; saved sessions keep their state so reports stay readable."""
 
-        self._shutdown_event.set()
-        for state in list(self._sessions.values()):
-            await self.cancel_session(state.dag.session_id)
+        for session_id in list(self._sessions):
+            self._stop_session(session_id)
         for task in self._agent_tasks:
             task.cancel()
 
@@ -164,26 +164,6 @@ class Orchestrator:
             agents.append(ResearcherAgent(self.message_bus, self.llm_router, self.search_client))
 
         self._agent_tasks = [asyncio.create_task(agent.run()) for agent in agents]
-
-    def _ensure_signal_handlers(self) -> None:
-        """Register signal handlers for graceful shutdown."""
-
-        if self._signal_handlers_registered:
-            return
-
-        loop = asyncio.get_running_loop()
-        try:
-            loop.add_signal_handler(signal.SIGTERM, self._shutdown_event.set)
-            loop.add_signal_handler(signal.SIGINT, self._shutdown_event.set)
-        except NotImplementedError:
-            pass
-        self._signal_handlers_registered = True
-
-    async def _wait_for_shutdown(self) -> None:
-        """Wait for a shutdown signal and stop all running tasks."""
-
-        await self._shutdown_event.wait()
-        await self.shutdown()
 
     def _start_session_listeners(self, session_id: str) -> None:
         """Start pub/sub listeners for a session."""
