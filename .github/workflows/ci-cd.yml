@@ -1,10 +1,10 @@
-name: ResearchSwarm CI/CD Pipeline (Docker Hub Registry Workflow)
+name: ResearchSwarm CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   pull_request:
-    branches: [ main, master ]
+  workflow_dispatch:  # Docker Hub publishing runs only when started by hand
 
 jobs:
   backend-tests:
@@ -79,7 +79,7 @@ jobs:
   build-and-push-docker:
     name: Build & Push Images to Docker Hub
     needs: [backend-tests, frontend-check]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
 
     steps:
@@ -114,55 +114,3 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/researchswarm-frontend:latest
             ${{ secrets.DOCKERHUB_USERNAME }}/researchswarm-frontend:${{ github.sha }}
-
-  deploy-ec2:
-    name: Fast Deploy to AWS EC2
-    needs: [build-and-push-docker]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Deploy via SSH to EC2
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USERNAME }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          script: |
-            set -e
-            APP_DIR="/home/${{ secrets.EC2_USERNAME }}/researchswarm"
-            
-            if [ ! -d "$APP_DIR" ]; then
-              git clone ${{ github.server_url }}/${{ github.repository }}.git "$APP_DIR"
-            fi
-            
-            cd "$APP_DIR"
-            git fetch --all
-            git reset --hard origin/main
-            
-            # Write environment configuration
-            cat << 'EOF' > .env
-            DOCKERHUB_USERNAME=${{ secrets.DOCKERHUB_USERNAME }}
-            GROQ_API_KEY=${{ secrets.GROQ_API_KEY }}
-            GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
-            TAVILY_API_KEY=${{ secrets.TAVILY_API_KEY }}
-            GROQ_MODEL=qwen/qwen3.6-27b
-            GROQ_MODEL_SMALL=qwen/qwen3.6-27b
-            GEMINI_MODEL=gemini-3.6-flash
-            REDIS_URL=redis://redis:6379/0
-            CORS_ORIGIN=http://${{ secrets.EC2_HOST }}:3000,http://localhost:3000,http://${{ secrets.EC2_HOST }}
-            RESEARCHSWARM_DEMO_MODE=false
-            RESEARCHSWARM_JWT_SECRET=${{ secrets.RESEARCHSWARM_JWT_SECRET }}
-            MAX_RESEARCHERS=3
-            VITE_API_BASE_URL=http://${{ secrets.EC2_HOST }}:8000
-            VITE_DEMO_MODE=false
-            EOF
-
-            # Pull pre-built images from Docker Hub & restart containers fast
-            docker compose pull
-            docker compose up -d --remove-orphans
-
-            # Healthcheck verification
-            echo "Waiting for services to become healthy..."
-            sleep 15
-            docker compose ps

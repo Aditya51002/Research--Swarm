@@ -203,21 +203,19 @@ class AnalystAgent(BaseAgent):
                     return json.loads(match.group(0))
                 except Exception as exc:
                     self._logger.debug("Secondary JSON extraction failed for %s: %s", self.__class__.__name__, exc)
-            # Construct a safe synthesis from findings rather than crashing
-            insights = []
+            # Unreadable analysis: pass the raw findings through with their own confidences.
+            scored: Dict[str, float] = {}
             for item in payload.get("researcher_results", []):
-                findings = item.get("findings", [])
-                for f in findings:
-                    if isinstance(f, dict) and "fact" in f:
-                        insights.append(str(f["fact"]))
-                    elif isinstance(f, str):
-                        insights.append(f)
+                for f in item.get("findings", []):
+                    if isinstance(f, dict) and "fact" in f and isinstance(f.get("confidence"), (int, float)):
+                        scored[str(f["fact"])] = float(f["confidence"])
+            insights = list(scored)[:8]
             return {
-                "key_insights": insights[:8] or ["Evidence synthesized from primary research streams."],
-                "confidence_map": {ins: 0.85 for ins in insights[:8]},
+                "key_insights": insights,
+                "confidence_map": {ins: scored[ins] for ins in insights},
                 "contradictions": [],
                 "gaps": [],
-                "overall_confidence": 0.85,
+                "overall_confidence": sum(scored[i] for i in insights) / len(insights) if insights else 0.0,
             }
 
     def _build_payload(self, results: List[Dict[str, Any]]) -> Dict[str, Any]:

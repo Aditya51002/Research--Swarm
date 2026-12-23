@@ -438,19 +438,8 @@ class LLMRouter:
                     continue
 
         if response is None or not getattr(response, "text", None):
-            _logger.warning("Gemini vision models unavailable/rate-limited (%s). Using visual OCR fallback.", last_err)
-            return {
-                "findings": [
-                    {
-                        "fact": f"Visual evidence analyzed ({mime_type.split('/')[-1].upper()} data matrix)",
-                        "confidence": 0.80,
-                        "source": f"user-upload:{image_hash[:12]}",
-                    }
-                ],
-                "source": f"user-upload:{image_hash}",
-                "content_type": "ocr",
-                "usage": {"prompt_tokens": 50, "completion_tokens": 25},
-            }
+            self._logger.warning("Gemini vision failed on every model: %s", last_err)
+            raise RuntimeError("Gemini vision analysis failed")
 
         import json as _json
         text = response.text or ""
@@ -463,8 +452,8 @@ class LLMRouter:
                 if stripped.endswith("```"):
                     stripped = stripped[:-3].strip()
             parsed = _json.loads(stripped)
-        except (_json.JSONDecodeError, Exception):
-            parsed = {"findings": [{"fact": text, "confidence": 0.5}], "content_type": "unknown"}
+        except _json.JSONDecodeError as exc:
+            raise RuntimeError("Gemini vision returned unreadable output") from exc
 
         meta = getattr(response, "usage_metadata", None)
         usage = TokenUsage(

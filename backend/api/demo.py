@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 
 from core.schemas import ResearchQuery
 from core.security import (
@@ -22,7 +23,15 @@ from core.security import (
 
 router = APIRouter(dependencies=[Depends(require_auth)])
 
-RECORDING_KEY_TEMPLATE = "demo:recording:{name}"
+RECORDING_NAME_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
+
+
+def _recording_prefix(auth: AuthContext) -> str:
+    """Recordings live under a per-user prefix so users never see or overwrite each other's."""
+
+    return "demo:recording:" + hashlib.sha256(auth.user_id.encode()).hexdigest()[:16] + ":"
+
+
 SESSION_EVENTS_TEMPLATE = "session:{session_id}:events"
 WEBSOCKET_CHANNEL_TEMPLATE = "ws:broadcast:{session_id}"
 
@@ -31,7 +40,7 @@ WEBSOCKET_CHANNEL_TEMPLATE = "ws:broadcast:{session_id}"
 async def record_session(
     session_id: UUID,
     request: Request,
-    name: Optional[str] = Query(default=None),
+    name: Optional[str] = Query(default=None, pattern=RECORDING_NAME_PATTERN),
     auth: AuthContext = Depends(require_auth),
 ) -> Dict[str, Any]:
     """Record WebSocket events from a completed session."""
@@ -52,8 +61,7 @@ async def record_session(
         raise HTTPException(status_code=404, detail="No events found for session")
 
     ordered = _build_recording(raw_events)
-    recording_key = RECORDING_KEY_TEMPLATE.format(name=recording_name)
-    await request.app.state.redis.set(recording_key, json.dumps(ordered))
+    await request.app.state.redis.set(_recording_prefix(auth) + recording_name, json.dumps(ordered))
 
     return {
         "name": recording_name,
@@ -63,7 +71,7 @@ async def record_session(
 
 @router.post("/api/demo/replay/{name}")
 async def replay_recording(
-    name: str,
+    name: Annotated[str, Path(pattern=RECORDING_NAME_PATTERN)],
     request: Request,
     speed: float = Query(default=1.0, ge=0.25, le=4.0),
     auth: AuthContext = Depends(require_auth),
@@ -71,8 +79,7 @@ async def replay_recording(
     """Replay a recording through the WebSocket broadcast channel."""
 
     await enforce_session_rate_limit(request, auth)
-    recording_key = RECORDING_KEY_TEMPLATE.format(name=name)
-    raw = await request.app.state.redis.get(recording_key)
+    raw = await request.app.state.redis.get(_recording_prefix(auth) + name)
     if not raw:
         raise HTTPException(status_code=404, detail="Recording not found")
 
@@ -105,21 +112,25 @@ async def replay_recording(
 
 
 @router.get("/api/demo/recordings")
-async def list_recordings(request: Request) -> Dict[str, Any]:
-    """List available demo recordings."""
+async def list_recordings(
+    request: Request,
+    auth: AuthContext = Depends(require_auth),
+) -> Dict[str, Any]:
+    """List the caller's demo recordings."""
 
+    prefix = _recording_prefix(auth)
     names: List[str] = []
     cursor = 0
     while True:
         cursor, keys = await request.app.state.redis.scan(
             cursor=cursor,
-            match="demo:recording:*",
+            match=prefix + "*",
             count=100,
         )
         for key in keys:
             if isinstance(key, bytes):
                 key = key.decode("utf-8")
-            names.append(key.split("demo:recording:", 1)[-1])
+            names.append(key[len(prefix):])
         if cursor == 0:
             break
     names.sort()
@@ -157,8 +168,7 @@ async def seed_demo(
         raise HTTPException(status_code=500, detail="No events captured for demo")
 
     ordered = _build_recording(raw_events)
-    recording_key = RECORDING_KEY_TEMPLATE.format(name="solar_energy_demo")
-    await request.app.state.redis.set(recording_key, json.dumps(ordered))
+    await request.app.state.redis.set(_recording_prefix(auth) + "solar_energy_demo", json.dumps(ordered))
 
     return {
         "session_id": session_id,

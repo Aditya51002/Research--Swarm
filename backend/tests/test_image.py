@@ -8,7 +8,9 @@ Tests:
 5. Token tracking recording on image analysis.
 """
 
+import asyncio
 import io
+import fakeredis.aioredis
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 from fastapi.testclient import TestClient
@@ -17,6 +19,9 @@ from main import app
 from core.auth import create_access_token
 from core.cache import ResearchCache
 from core.token_budget import TokenBudgetTracker
+
+
+SESSION_ID = "7d0e8f0c-8b7a-4a53-9f43-0d3b6c1a2e11"
 
 
 class FakeAsyncRedis:
@@ -76,6 +81,9 @@ def test_image_vision_and_caching(auth_headers):
 
     app.state.cache = cache
     app.state.budget_tracker = tracker
+    # The session must belong to the caller (problem 10).
+    app.state.redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    asyncio.run(app.state.redis.hset(f"session:{SESSION_ID}:meta", mapping={"owner_id": "test-user-id"}))
 
     mock_router = MagicMock()
     mock_router.is_configured.return_value = True
@@ -90,7 +98,7 @@ def test_image_vision_and_caching(auth_headers):
 
     # 1. First upload: cache miss, calls vision_complete
     resp1 = client.post(
-        "/api/image?session_id=img-test-session",
+        f"/api/image?session_id={SESSION_ID}",
         files={"file": ("chart.jpg", io.BytesIO(fake_img), "image/jpeg")},
         headers=auth_headers,
     )
@@ -103,7 +111,7 @@ def test_image_vision_and_caching(auth_headers):
 
     # 2. Second upload of identical image: cache hit, no LLM call
     resp2 = client.post(
-        "/api/image?session_id=img-test-session",
+        f"/api/image?session_id={SESSION_ID}",
         files={"file": ("chart.jpg", io.BytesIO(fake_img), "image/jpeg")},
         headers=auth_headers,
     )

@@ -1,4 +1,3 @@
-import secrets
 from urllib.parse import urlparse
 
 from pydantic import Field, SecretStr, field_validator
@@ -39,10 +38,7 @@ class Settings(BaseSettings):
         default=SecretStr(""),
         validation_alias="RESEARCHSWARM_API_KEYS",
     )
-    jwt_secret: SecretStr = Field(
-        default_factory=lambda: SecretStr(secrets.token_urlsafe(48)),
-        validation_alias="RESEARCHSWARM_JWT_SECRET",
-    )
+    jwt_secret: SecretStr = Field(validation_alias="RESEARCHSWARM_JWT_SECRET")
     jwt_algorithm: str = "HS256"
     jwt_expires_minutes: int = 60 * 24 * 7
     auth_rate_limit: int = 10
@@ -53,6 +49,16 @@ class Settings(BaseSettings):
     task_claim_ttl_seconds: int = 0
     task_claim_retry_buffer_seconds: int = 300
     task_claim_min_ttl_seconds: int = 120
+
+    @field_validator("jwt_secret")
+    @classmethod
+    def validate_jwt_secret(cls, value: SecretStr) -> SecretStr:
+        if len(value.get_secret_value().strip()) < 32:
+            raise ValueError(
+                "RESEARCHSWARM_JWT_SECRET must be at least 32 characters; "
+                "see .env.example for how to create one"
+            )
+        return value
 
     @field_validator("cors_origin")
     @classmethod
