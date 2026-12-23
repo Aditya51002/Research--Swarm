@@ -1,4 +1,4 @@
-"""Search client with Tavily primary and DuckDuckGo async fallback."""
+"""Search client with Tavily primary and DuckDuckGo fallback."""
 
 from __future__ import annotations
 
@@ -17,22 +17,28 @@ except ImportError:
     TAVILY_AVAILABLE = False
 
 try:
-    from duckduckgo_search import AsyncDDGS
+    from ddgs import DDGS
     DDG_AVAILABLE = True
 except ImportError:
-    AsyncDDGS = None
+    DDGS = None
     DDG_AVAILABLE = False
 
 _CONTENT_TRUNCATE_CHARS = 400
 _DEFAULT_MAX_RESULTS = 2  # reduced from 4 for token savings
 
 
+# shortcut: small suffix list instead of the full public suffix list; add entries when a
+# country-code domain groups two unrelated sites.
+_SECOND_LEVEL_LABELS = {"co", "com", "org", "net", "gov", "edu", "ac", "nic", "res", "sch", "ltd", "plc"}
+
+
 def _domain_key(url: str) -> str:
-    """Extract eTLD+1 from a URL for domain-level deduplication."""
+    """Extract the registrable domain from a URL for domain-level deduplication."""
     try:
         host = urlparse(url).hostname or url
         parts = host.split(".")
-        return ".".join(parts[-2:]) if len(parts) >= 2 else host
+        keep = 3 if len(parts) >= 3 and len(parts[-1]) == 2 and parts[-2] in _SECOND_LEVEL_LABELS else 2
+        return ".".join(parts[-keep:]) if len(parts) >= keep else host
     except Exception:
         return url
 
@@ -62,8 +68,8 @@ class TavilySearchClient:
 
     @property
     def ddg_enabled(self) -> bool:
-        """Return True if DuckDuckGo async search is available."""
-        return bool(DDG_AVAILABLE and AsyncDDGS is not None)
+        """Return True if DuckDuckGo search is available."""
+        return bool(DDG_AVAILABLE and DDGS is not None)
 
     async def search(
         self,
@@ -97,10 +103,9 @@ class TavilySearchClient:
         """Run a single query via DuckDuckGo async search."""
 
         if not self.ddg_enabled:
-            raise RuntimeError("duckduckgo-search not available")
+            raise RuntimeError("ddgs not available")
 
-        async with AsyncDDGS() as ddgs:
-            raw = await ddgs.atext(query, max_results=max_results)
+        raw = await asyncio.to_thread(lambda: DDGS().text(query, max_results=max_results))
 
         normalized = []
         for r in (raw or []):
