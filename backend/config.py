@@ -41,9 +41,19 @@ class Settings(BaseSettings):
     )
     jwt_secret: SecretStr = Field(validation_alias="RESEARCHSWARM_JWT_SECRET")
     jwt_algorithm: str = "HS256"
-    jwt_expires_minutes: int = 60 * 24 * 7
+    jwt_expires_minutes: int = 60 * 24
     auth_rate_limit: int = 10
     auth_rate_window_seconds: int = 60
+    login_slowdown_after: int = 5
+    login_max_delay_seconds: int = 8
+    login_failure_window_seconds: int = 900
+    ws_auth_timeout_seconds: float = 5.0
+    heavy_rate_window_seconds: int = 60
+    image_rate_limit: int = 20
+    voice_rate_limit: int = 20
+    seed_rate_limit: int = 3
+    seed_rate_window_seconds: int = 3600
+    enable_docs: bool = False
     max_researchers: int = 3
     session_rate_limit: int = 10
     session_rate_window_seconds: int = 60

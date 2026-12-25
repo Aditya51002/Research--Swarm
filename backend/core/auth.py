@@ -43,6 +43,10 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(pwd_bytes, salt).decode("utf-8")
 
 
+# Checked when the email is unknown, so a missing account costs the same time as a wrong password.
+_DUMMY_HASH = hash_password("not-a-real-password")
+
+
 def verify_password(password: str, hashed_password: str) -> bool:
     """Verify a plaintext password against a bcrypt hash."""
 
@@ -66,6 +70,7 @@ def create_access_token(user: dict) -> str:
         "name": user["name"],
         "iat": now,
         "exp": expires,
+        "jti": uuid4().hex,  # lets logout revoke this one token
     }
 
     return jwt.encode(
@@ -84,11 +89,23 @@ def decode_access_token(token: str) -> dict | None:
             settings.jwt_secret.get_secret_value(),
             algorithms=[settings.jwt_algorithm],
         )
-        if not isinstance(payload, dict) or "sub" not in payload:
+        if not isinstance(payload, dict) or "sub" not in payload or not payload.get("jti"):
             return None
         return payload
     except jwt.PyJWTError:
         return None
+
+
+async def is_revoked(redis, payload: dict) -> bool:
+    """True if this token was logged out."""
+
+    return bool(await redis.exists(f"revoked:{payload['jti']}"))
+
+
+async def revoke_token(redis, payload: dict) -> None:
+    """Remember a logged-out token until it would have expired anyway."""
+
+    await redis.set(f"revoked:{payload['jti']}", "1", ex=max(1, int(payload["exp"]) - int(time.time())))
 
 
 async def create_user(redis, *, email: str, name: str, password: str) -> dict:
@@ -157,6 +174,7 @@ async def authenticate_user(redis, *, email: str, password: str) -> dict | None:
 
     data = await redis.hgetall(user_key)
     if not data:
+        verify_password(password, _DUMMY_HASH)
         return None
 
     user_dict = {

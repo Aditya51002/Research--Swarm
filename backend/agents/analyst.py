@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 
 from core.llm_router import LLMRouter
 
-from agents.base_agent import BaseAgent
+from agents.base_agent import UNTRUSTED_DATA_NOTICE, BaseAgent
 from core.message_bus import MessageBus
 from core.schemas import AgentMessage, AgentResult, TaskMessage
 from core.retry import REDIS_RETRY, retry_with_backoff
@@ -32,6 +32,7 @@ SYSTEM_PROMPT = (
     '{"key_insights": ["string"], "confidence_map": {"insight": 0.0}, '
     '"contradictions": ["string"], "gaps": ["string"], "overall_confidence": 0.0}'
 )
+SYSTEM_PROMPT += UNTRUSTED_DATA_NOTICE
 
 RESULTS_KEY_TEMPLATE = "session:{session_id}:researcher_results"
 

@@ -18,6 +18,7 @@ from core.security import (
     enforce_session_rate_limit,
     ensure_session_access,
     normalize_session_id,
+    rate_limited,
     require_auth,
     require_llm_provider,
 )
@@ -138,7 +139,10 @@ async def list_recordings(
     return {"recordings": names}
 
 
-@router.get("/api/demo/seed")
+@router.post(
+    "/api/demo/seed",
+    dependencies=[Depends(rate_limited("seed", "seed_rate_limit", "seed_rate_window_seconds"))],
+)
 async def seed_demo(
     request: Request,
     auth: AuthContext = Depends(require_auth),

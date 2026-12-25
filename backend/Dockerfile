@@ -11,6 +11,11 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 COPY . .
 
+# Run as an unprivileged user; the app writes nothing to disk.
+RUN useradd --system --no-create-home --uid 10001 app
+USER app
+
 EXPOSE 8000
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 64 KB is plenty for the one small auth message a client sends; it also caps pre-login frames.
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--ws-max-size", "65536"]

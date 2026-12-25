@@ -1,4 +1,4 @@
-fastapi==0.115.6
+fastapi==0.168.4
 uvicorn[standard]==0.32.1
 python-multipart>=0.0.18
 redis==5.2.1
@@ -8,14 +8,15 @@ tavily-python==0.7.26
 ddgs==9.16.1
 langgraph>=0.2.0
 langchain-core>=0.3.0
-python-dotenv==1.0.1
-websockets==14.1
-pydantic==2.13.4
-pydantic-settings==2.14.1
-pyjwt==2.10.1
+langsmith>=0.8.18,<0.9
+python-dotenv==1.2.4
+websockets==15.0.1
+pydantic==2.14.4
+pydantic-settings==2.16.4
+pyjwt==2.15.1
 bcrypt==4.2.1
-pytest==8.3.4
-pytest-asyncio==0.24.0
+pytest==9.2.0
+pytest-asyncio==1.5.0
 fakeredis>=2.20.0
 
 

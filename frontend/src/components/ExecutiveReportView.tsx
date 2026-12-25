@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import ReactMarkdown from "react-markdown";
+import { safeHttpUrl } from "../utils/safeUrl";
 import {
   ShieldCheck,
   FileDown,
@@ -220,6 +221,7 @@ export const ExecutiveReportView: React.FC<ExecutiveReportViewProps> = ({
               ) : (
                 allClaims.map((item, index) => {
                   const pct = Math.round(item.confidence * 100);
+                  const href = safeHttpUrl(item.source);
                   const isHigh = pct >= 70;
                   return (
                     <div key={`${item.task_id ?? "claim"}-${index}`} className="rs-claim-item-card">
@@ -237,9 +239,9 @@ export const ExecutiveReportView: React.FC<ExecutiveReportViewProps> = ({
                         >
                           {pct}% confidence
                         </span>
-                        {item.source && (
+                        {href && (
                           <a
-                            href={item.source}
+                            href={href}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 underline underline-offset-2"

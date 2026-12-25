@@ -34,9 +34,8 @@ class ConnectionManager:
         self._lock = asyncio.Lock()
 
     async def connect(self, session_id: str, websocket: WebSocket) -> None:
-        """Accept and register a new WebSocket connection."""
+        """Register an already accepted and authenticated WebSocket connection."""
 
-        await websocket.accept()
         async with self._lock:
             self._connections.setdefault(session_id, set()).add(websocket)
 
@@ -108,6 +107,7 @@ async def websocket_endpoint(websocket: WebSocket, session_id: UUID) -> None:
     """Stream session events to the WebSocket client."""
 
     session_id_value = str(session_id)
+    await websocket.accept()  # accepted first so the client can send its token as a message
     try:
         auth = await authenticate_websocket(websocket)
     except PermissionError:

@@ -299,7 +299,7 @@ All agents inherit from `BaseAgent` (`backend/agents/base_agent.py`) which manag
 
 | Endpoint | Method | Description |
 |---|---|---|
-| `/api/demo/seed` | `GET` | Runs a demo research session, records all WebSocket events, and saves as default recording `solar_energy_demo`. |
+| `/api/demo/seed` | `POST` | Runs a demo research session, records all WebSocket events, and saves as default recording `solar_energy_demo`. |
 | `/api/demo/recordings` | `GET` | Lists all saved session recording keys in Redis (`demo:recording:*`). |
 | `/api/demo/record/{session_id}` | `POST` | Saves recorded WebSocket event timeline of a completed session under a given name. |
 | `/api/demo/replay/{name}` | `POST` | Spawns a background replay task streaming stored events to a new session ID at requested speed multiplier (`speed=0.25` to `4.0`). |

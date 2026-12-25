@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import ReactMarkdown from "react-markdown";
+import { safeHttpUrl } from "../utils/safeUrl";
 import {
   Activity,
   Bot,
@@ -368,6 +369,7 @@ export default function Dashboard({ sessionId, isReplay = false, onResetSession 
                 ) : (
                   displayedClaims.map((item, index) => {
                     const pct = Math.round(item.confidence * 100);
+                    const href = safeHttpUrl(item.source);
                     return (
                       <div key={`${item.task_id ?? "claim"}-${index}`} className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-200">
                         <div className="flex items-start gap-2">
@@ -376,8 +378,8 @@ export default function Dashboard({ sessionId, isReplay = false, onResetSession 
                         </div>
                         <div className="mt-2 flex items-center justify-between text-[11px]">
                           <span className="font-mono text-emerald-400 font-medium">{pct}% confidence</span>
-                          {item.source && (
-                            <a href={item.source} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1">
+                          {href && (
+                            <a href={href} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1">
                               <span>{getDomainFromUrl(item.source)}</span>
                               <ExternalLink className="w-3 h-3" />
                             </a>

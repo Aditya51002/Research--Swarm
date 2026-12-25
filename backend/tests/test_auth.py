@@ -1,5 +1,6 @@
 """Tests for user registration, authentication, JWT tokens, and security rules."""
 
+import fakeredis.aioredis
 import pytest
 from fastapi.testclient import TestClient
 
@@ -7,36 +8,10 @@ from core.auth import create_access_token, decode_access_token, hash_password, v
 from main import app
 
 
-class FakeRedis:
-    def __init__(self):
-        self.store = {}
-
-    async def hset(self, name, mapping=None, **kwargs):
-        if name not in self.store:
-            self.store[name] = {}
-        if mapping:
-            self.store[name].update(mapping)
-        if kwargs:
-            self.store[name].update(kwargs)
-        return len(mapping or kwargs)
-
-    async def hgetall(self, name):
-        return self.store.get(name, {})
-
-    async def incr(self, key):
-        val = int(self.store.get(key, 0)) + 1
-        self.store[key] = str(val)
-        return val
-
-    async def expire(self, key, seconds):
-        return True
-
-
 @pytest.fixture
-def mock_app_redis(monkeypatch):
-    fake_redis = FakeRedis()
-    app.state.redis = fake_redis
-    return fake_redis
+def mock_app_redis():
+    app.state.redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    return app.state.redis
 
 
 def test_password_hashing():

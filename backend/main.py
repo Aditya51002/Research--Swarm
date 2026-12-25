@@ -15,6 +15,7 @@ from api.routes import router as api_router
 from api.websocket import router as websocket_router
 from config import parse_cors_origins, settings
 from core.message_bus import MessageBus
+from core.middleware import BodyLimitMiddleware, RequestIdMiddleware
 from core.orchestrator import Orchestrator
 from core.llm_router import LLMRouter
 from core.search_client import TavilySearchClient
@@ -67,12 +68,23 @@ async def lifespan(app: FastAPI):
     await redis_client.connection_pool.disconnect()
 
 
+def docs_urls(enabled: bool) -> dict:
+    """Interactive API docs list every route, so they are off unless ENABLE_DOCS is set."""
+
+    if enabled:
+        return {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": "/openapi.json"}
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+
 app = FastAPI(
     title="ResearchSwarm API",
     version="0.1.0",
     lifespan=lifespan,
+    **docs_urls(settings.enable_docs),
 )
 
+# Last added is outermost: request id, then access log, then CORS (so a 413 still carries CORS headers), then the size limit.
+app.add_middleware(BodyLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=parse_cors_origins(settings.cors_origin),
@@ -90,16 +102,29 @@ async def log_requests(request: Request, call_next):
     start = time.perf_counter()
     response = await call_next(request)
     duration = (time.perf_counter() - start) * 1000
-    logger.info("%s %s -> %s (%.2fms)", request.method, request.url.path, response.status_code, duration)
+    logger.info(
+        "%s %s -> %s (%.2fms) [%s]",
+        request.method, request.url.path, response.status_code, duration, request.state.request_id,
+    )
     return response
 
 
-@app.exception_handler(Exception)
-async def unhandled_exception(_: Request, exc: Exception) -> JSONResponse:
-    """Handle unexpected exceptions and return JSON responses."""
+app.add_middleware(RequestIdMiddleware)
 
-    logging.getLogger("researchswarm.api").exception("Unhandled exception: %s", exc)
-    return JSONResponse(status_code=500, content={"error": str(exc)})
+
+@app.exception_handler(Exception)
+async def unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
+    """Log the details server-side and return only a generic message plus the request id."""
+
+    request_id = request.scope.get("state", {}).get("request_id", "unknown")
+    logging.getLogger("researchswarm.api").error(
+        "Unhandled exception [%s]: %s", request_id, exc, exc_info=(type(exc), exc, exc.__traceback__)
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"error": "Internal server error", "request_id": request_id},
+        headers={"X-Request-ID": request_id},
+    )
 
 
 app.include_router(auth_router)

@@ -80,7 +80,7 @@ def test_demo_seed_503_without_key(clean_env):
     orch = MagicMock()
     orch.start_session = AsyncMock()
     app.state.llm_router, app.state.orchestrator = router, orch
-    res = TestClient(app).get("/api/demo/seed", headers=_headers())
+    res = TestClient(app).post("/api/demo/seed", headers=_headers())
     assert res.status_code == 503
     orch.start_session.assert_not_called()
 

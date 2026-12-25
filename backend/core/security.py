@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 from dataclasses import dataclass
 from typing import Dict, Optional
+from urllib.parse import urlparse
 from uuid import UUID
 
-from fastapi import HTTPException, Request, WebSocket, status
+from fastapi import Depends, HTTPException, Request, WebSocket, status
 
 from config import demo_mode_enabled, settings
-from core.auth import decode_access_token
+from core.auth import decode_access_token, is_revoked
 
 SESSION_META_KEY = "session:{session_id}:meta"
 
@@ -29,6 +31,19 @@ class AuthContext:
 
     user_id: str
     authenticated: bool
+    claims: Optional[dict] = None  # JWT claims when the caller used a login token
+
+
+def is_http_url(value: object) -> bool:
+    """True only for absolute http(s) URLs; blocks javascript:, data: and the like before they become links."""
+
+    if not isinstance(value, str):
+        return False
+    try:
+        parsed = urlparse(value)
+    except ValueError:
+        return False
+    return parsed.scheme in {"http", "https"} and bool(parsed.hostname)
 
 
 def configured_api_keys() -> Dict[str, str]:
@@ -69,8 +84,8 @@ async def require_auth(request: Request) -> AuthContext:
 
     if token:
         payload = decode_access_token(token)
-        if payload:
-            return AuthContext(user_id=payload["sub"], authenticated=True)
+        if payload and not await is_revoked(request.app.state.redis, payload):
+            return AuthContext(user_id=payload["sub"], authenticated=True, claims=payload)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
@@ -94,30 +109,22 @@ async def require_auth(request: Request) -> AuthContext:
 
 
 async def authenticate_websocket(websocket: WebSocket) -> AuthContext:
-    """Authenticate WebSocket clients before accepting the connection."""
-
-    # Extract token from query params or header
-    token = (
-        websocket.query_params.get("token")
-        or _extract_bearer(websocket.headers.get("authorization"))
-    )
-
-    if token:
-        payload = decode_access_token(token)
-        if payload:
-            return AuthContext(user_id=payload["sub"], authenticated=True)
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-        raise PermissionError("Invalid or expired token")
+    """Authenticate an accepted WebSocket. The token must arrive as the first message, never in the URL."""
 
     keys = configured_api_keys()
-    if keys:
-        supplied = (
-            websocket.query_params.get("api_key")
-            or websocket.headers.get("x-api-key")
-        )
-        user_id = _match_key(supplied, keys)
+    if keys:  # service clients may send their key as a header
+        user_id = _match_key(websocket.headers.get("x-api-key"), keys)
         if user_id:
             return AuthContext(user_id=user_id, authenticated=True)
+
+    try:
+        message = await asyncio.wait_for(websocket.receive_json(), settings.ws_auth_timeout_seconds)
+        token = message.get("token") if message.get("type") == "auth" else None
+        payload = decode_access_token(token) if isinstance(token, str) else None
+        if payload and not await is_revoked(websocket.app.state.redis, payload):
+            return AuthContext(user_id=payload["sub"], authenticated=True, claims=payload)
+    except Exception:  # timeout, closed socket, not JSON, not an object: all mean "not authenticated"
+        pass
 
     await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
     raise PermissionError("Authentication required")
@@ -162,32 +169,41 @@ async def ensure_websocket_session_access(
     return False
 
 
-async def enforce_session_rate_limit(request: Request, auth: AuthContext) -> None:
-    """Apply a fixed-window rate limit for session creation."""
+async def enforce_rate_limit(request: Request, auth: AuthContext, name: str, limit: int, window: int) -> None:
+    """Fixed-window limit per user (or per client address when unauthenticated)."""
 
-    limit = settings.session_rate_limit
-    window = settings.session_rate_window_seconds
     if limit <= 0 or window <= 0:
         return
 
-    client_host = request.client.host if request.client else "unknown"
-    identity = auth.user_id if auth.authenticated else client_host
-    key = f"rate:create_session:{identity}"
+    identity = auth.user_id if auth.authenticated else (request.client.host if request.client else "unknown")
+    key = f"rate:{name}:{identity}"
     count = await request.app.state.redis.incr(key)
     if count == 1:
         await request.app.state.redis.expire(key, window)
     if count > limit:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many sessions started; try again shortly",
+            detail="Too many requests; try again shortly",
         )
 
 
+async def enforce_session_rate_limit(request: Request, auth: AuthContext) -> None:
+    """Apply a fixed-window rate limit for session creation."""
+
+    await enforce_rate_limit(request, auth, "create_session", settings.session_rate_limit, settings.session_rate_window_seconds)
+
+
+def rate_limited(name: str, limit_setting: str, window_setting: str):
+    """Route dependency: limit one expensive endpoint per user, reading the settings at call time."""
+
+    async def dependency(request: Request, auth: AuthContext = Depends(require_auth)) -> None:
+        await enforce_rate_limit(request, auth, name, getattr(settings, limit_setting), getattr(settings, window_setting))
+
+    return dependency
+
+
 def _extract_http_key(request: Request) -> Optional[str]:
-    return (
-        request.headers.get("x-api-key")
-        or request.query_params.get("api_key")
-    )
+    return request.headers.get("x-api-key")
 
 
 def _extract_bearer(value: Optional[str]) -> Optional[str]:
