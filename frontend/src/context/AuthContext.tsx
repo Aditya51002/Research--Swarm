@@ -108,6 +108,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    // Revoke the token on the server too; a failed call must not keep the user signed in here.
+    void fetch(`${apiBaseUrl}/api/auth/logout`, { method: "POST", headers: apiHeaders() }).catch(() => undefined);
     setStoredToken(null);
     setTokenState(null);
     setUser(null);

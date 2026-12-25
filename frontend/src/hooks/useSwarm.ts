@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { apiAuthQuery, apiBaseUrl, apiHeaders, wsBaseUrl } from "../config";
+import { apiBaseUrl, apiHeaders, getStoredToken, wsBaseUrl } from "../config";
 
 export type AgentStatus = "idle" | "running" | "done" | "error" | "retry";
 
@@ -317,9 +317,7 @@ export const useSwarm = (sessionId: string | null) => {
 
     const connect = () => {
       if (!shouldReconnect || connectionToken !== connectionTokenRef.current) return;
-      const query = apiAuthQuery();
-      const url = `${wsBaseUrl}/ws/${sessionId}${query ? `?${query}` : ""}`;
-      const socket = new WebSocket(url);
+      const socket = new WebSocket(`${wsBaseUrl}/ws/${sessionId}`);
       socketRef.current = socket;
 
       socket.onopen = () => {
@@ -327,6 +325,8 @@ export const useSwarm = (sessionId: string | null) => {
           socket.close();
           return;
         }
+        // The token goes in the first message, never in the URL; the server closes the socket if it does not arrive.
+        socket.send(JSON.stringify({ type: "auth", token: getStoredToken() }));
         setIsConnected(true);
         reconnectRef.current = 0;
         if (reconnectTimer.current) {

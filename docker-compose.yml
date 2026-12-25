@@ -38,6 +38,7 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
       RESEARCHSWARM_DEMO_MODE: ${RESEARCHSWARM_DEMO_MODE:-false}
+      ENABLE_DOCS: ${ENABLE_DOCS:-false}
       RESEARCHSWARM_API_KEYS: ${RESEARCHSWARM_API_KEYS:-}
       MAX_RESEARCHERS: ${MAX_RESEARCHERS:-3}
       SESSION_RATE_LIMIT: ${SESSION_RATE_LIMIT:-10}
@@ -67,12 +68,10 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
-        VITE_API_KEY: ${VITE_API_KEY:-}
         VITE_DEMO_MODE: ${VITE_DEMO_MODE:-false}
     container_name: researchswarm-frontend
     environment:
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
-      VITE_API_KEY: ${VITE_API_KEY:-}
       VITE_DEMO_MODE: ${VITE_DEMO_MODE:-false}
     ports:
       - "3000:3000"

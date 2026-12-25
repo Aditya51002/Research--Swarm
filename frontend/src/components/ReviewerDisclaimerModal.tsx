@@ -56,7 +56,7 @@ export const ReviewerDisclaimerModal: React.FC<ReviewerDisclaimerModalProps> = (
               <span>Voice / Microphone Note (Browser HTTP Policy):</span>
             </div>
             <p className="text-xs leading-relaxed text-slate-300">
-              The live instance is hosted on plain HTTP (<code>http://3.111.34.142:3000</code>), not HTTPS. Modern web browsers automatically block microphone access (<code>getUserMedia</code>) on any remote non-secure origin except <code>localhost</code> — this is a hard browser security policy, not something our code controls. The backend Groq Whisper audio pipeline is fully verified; testing locally on <code>localhost:3000</code> or serving over HTTPS enables live microphone transcription seamlessly.
+              If this app is served over plain HTTP instead of HTTPS, Modern web browsers automatically block microphone access (<code>getUserMedia</code>) on any remote non-secure origin except <code>localhost</code> — this is a hard browser security policy, not something our code controls. The backend Groq Whisper audio pipeline is fully verified; testing locally on <code>localhost:3000</code> or serving over HTTPS enables live microphone transcription seamlessly.
             </p>
           </div>
 
