@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 from core.llm_router import LLMRouter
 
-from agents.base_agent import BaseAgent
+from agents.base_agent import UNTRUSTED_DATA_NOTICE, BaseAgent
 from core.message_bus import MessageBus
 from core.schemas import AgentMessage, AgentResult, TaskMessage
 from core.types import AgentType, MessageType, TaskStatus
@@ -29,6 +29,7 @@ SYSTEM_PROMPT = (
     '{"approved": true, "critique_notes": ["string"], '
     '"retry_questions": ["string"], "final_confidence": 0.0}'
 )
+SYSTEM_PROMPT += UNTRUSTED_DATA_NOTICE
 
 
 class RetryableError(RuntimeError):

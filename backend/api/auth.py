@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import time
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
 from config import settings
@@ -13,6 +15,7 @@ from core.auth import (
     create_user,
     decode_access_token,
     get_user_by_email,
+    revoke_token,
 )
 from core.security import require_auth, AuthContext
 
@@ -60,6 +63,26 @@ async def _enforce_auth_rate_limit(request: Request) -> None:
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many authentication attempts. Please try again later.",
         )
+
+
+async def _pause(seconds: float) -> None:
+    await asyncio.sleep(seconds)
+
+
+async def _slow_down_guessing(redis, email: str) -> str:
+    """Count login attempts per account and delay the ones past the free allowance.
+
+    The delay grows to a cap but never blocks, so an attacker cannot lock the owner out.
+    Unknown emails are counted the same way, so the delay does not reveal which accounts exist.
+    """
+
+    key = "rate:login:" + hashlib.sha256(email.strip().lower().encode()).hexdigest()[:32]
+    attempts = await redis.incr(key)
+    await redis.expire(key, settings.login_failure_window_seconds)
+    over = attempts - settings.login_slowdown_after
+    if over > 0:
+        await _pause(min(2 ** (over - 1), settings.login_max_delay_seconds))
+    return key
 
 
 @router.post(
@@ -129,6 +152,7 @@ async def login(body: LoginRequest, request: Request) -> AuthResponse:
     """Authenticate an existing user and return a JWT access token."""
 
     redis = request.app.state.redis
+    attempts_key = await _slow_down_guessing(redis, body.email)
     user = await authenticate_user(
         redis,
         email=body.email,
@@ -140,6 +164,7 @@ async def login(body: LoginRequest, request: Request) -> AuthResponse:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
+    await redis.delete(attempts_key)
 
     token = create_access_token(user)
     return AuthResponse(
@@ -147,6 +172,16 @@ async def login(body: LoginRequest, request: Request) -> AuthResponse:
         token_type="bearer",
         user=UserResponse(id=user["id"], email=user["email"], name=user["name"]),
     )
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(request: Request, auth: AuthContext = Depends(require_auth)) -> Response:
+    """Revoke the caller's login token on the server."""
+
+    if not auth.claims:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Login token required.")
+    await revoke_token(request.app.state.redis, auth.claims)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get(

@@ -21,7 +21,9 @@ from core.security import (
     AuthContext,
     enforce_session_rate_limit,
     ensure_session_access,
+    is_http_url,
     normalize_session_id,
+    rate_limited,
     require_auth,
     require_llm_provider,
 )
@@ -304,6 +306,12 @@ async def _build_report_response(request: Request, session_id: str) -> ReportRes
     if not report_text:
         raise HTTPException(status_code=404, detail="Report not ready")
 
+    # Only http(s) links leave the API, and a claim may only point at one of the report's sources.
+    sources = [source for source in sources if is_http_url(source)]
+    for claim in claim_ledger:
+        if claim["source"] not in sources:
+            claim["source"] = ""
+
     token_total = None
     if hasattr(request.app.state, "budget_tracker") and request.app.state.budget_tracker:
         token_total = await request.app.state.budget_tracker.get_total(session_id)
@@ -370,7 +378,11 @@ async def get_session_tokens(
     )
 
 
-@router.post("/api/voice", response_model=VoiceTranscribeResponse)
+@router.post(
+    "/api/voice",
+    response_model=VoiceTranscribeResponse,
+    dependencies=[Depends(rate_limited("voice", "voice_rate_limit", "heavy_rate_window_seconds"))],
+)
 async def transcribe_voice(
     request: Request,
     file: UploadFile = File(...),
@@ -400,7 +412,11 @@ async def transcribe_voice(
         raise HTTPException(status_code=502, detail="Voice transcription failed")
 
 
-@router.post("/api/image", response_model=ImageAnalysisResponse)
+@router.post(
+    "/api/image",
+    response_model=ImageAnalysisResponse,
+    dependencies=[Depends(rate_limited("image", "image_rate_limit", "heavy_rate_window_seconds"))],
+)
 async def analyze_image(
     request: Request,
     file: UploadFile = File(...),

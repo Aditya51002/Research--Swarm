@@ -7,13 +7,14 @@ import inspect
 import json
 import logging
 import os
+import re
 import time
 from typing import Any, Dict, Iterable, List, Optional
 from uuid import UUID, uuid4
 
 from core.llm_router import LLMRouter
 
-from agents.base_agent import BaseAgent
+from agents.base_agent import UNTRUSTED_DATA_NOTICE, BaseAgent
 from core.message_bus import MessageBus
 from core.schemas import AgentMessage, AgentResult, TaskMessage
 from core.types import AgentType, MessageType, TaskStatus
@@ -28,6 +29,7 @@ SYSTEM_PROMPT = (
     "Include an executive summary, key findings with evidence, limitations, and "
     "conclusion. Cite sources inline."
 )
+SYSTEM_PROMPT += UNTRUSTED_DATA_NOTICE
 
 WEBSOCKET_CHANNEL_TEMPLATE = "ws:broadcast:{session_id}"
 
@@ -75,6 +77,7 @@ class WriterAgent(BaseAgent):
         duration = time.perf_counter() - start_time
 
         sources = self._collect_sources(analyst_result)
+        report_text = self._strip_unknown_links(report_text, sources)
         critique = self._parse_content(critic_result)
         confidence = float(critique.get("final_confidence", critic_result.get("confidence", 0.7)))
 
@@ -90,6 +93,19 @@ class WriterAgent(BaseAgent):
             sources=sources,
             confidence=confidence,
         )
+
+    @staticmethod
+    def _strip_unknown_links(text: str, sources: List[str]) -> str:
+        """Keep markdown links only when they point at a real source; otherwise keep just the link text."""
+
+        allowed = {url.split("#", 1)[0].rstrip("/") for url in sources}
+
+        def check(match: "re.Match[str]") -> str:
+            if match.group(2).split("#", 1)[0].rstrip("/") in allowed:
+                return match.group(0)
+            return match.group(1)
+
+        return re.sub(r"!?\[([^\]]*)\]\(\s*((?:[^()\s]|\([^()\s]*\))+)(?:\s+\"[^\"]*\")?\s*\)", check, text)
 
     async def emit_result(self, result: AgentResult) -> None:
         """Publish the final report to the planner channel for completion."""
